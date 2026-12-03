@@ -1,0 +1,31 @@
+name: CD
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construire et charger l'image de l'API
+        run: |
+          docker build -t bc-api:${{ github.sha }} --build-arg APP_VERSION=${{ github.sha }} app/api
+          minikube image load bc-api:${{ github.sha }}
+
+      - name: Rolling update
+        id: update
+        run: |
+          kubectl set image deployment/bc-api api=bc-api:${{ github.sha }}
+          kubectl rollout status deployment/bc-api --timeout=180s
+
+      - name: Test de fumée via l'Ingress
+        run: curl.exe -f http://bc.local/api/info
+
+      - name: Rollback si échec
+        if: failure() && steps.update.outcome != 'skipped'
+        run: kubectl rollout undo deployment/bc-api
