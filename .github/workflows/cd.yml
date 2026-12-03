@@ -16,6 +16,7 @@ jobs:
         run: |
           docker build -t bc-api:${{ github.sha }} --build-arg APP_VERSION=${{ github.sha }} app/api
           minikube image load bc-api:${{ github.sha }}
+          minikube image ls | findstr bc-api
 
       - name: Rolling update
         id: update
