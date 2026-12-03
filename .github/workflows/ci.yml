@@ -1,0 +1,54 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test-stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Démarrer Minikube
+        uses: medyagh/setup-minikube@latest
+
+      - name: Construire les images dans Minikube
+        run: |
+          eval $(minikube docker-env)
+          docker build -t bc-trainer:1.0 app/trainer
+          docker build -t bc-api:1.0 --build-arg APP_VERSION=1.0 app/api
+          docker build -t bc-front:1.0 app/front
+
+      - name: Créer les Secrets depuis GitHub
+        env:
+          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          API_KEY: ${{ secrets.API_KEY }}
+        run: |
+          kubectl create secret generic minio-secret \
+            --from-literal=MINIO_ACCESS_KEY="$MINIO_ACCESS_KEY" \
+            --from-literal=MINIO_SECRET_KEY="$MINIO_SECRET_KEY"
+          kubectl create secret generic api-secret \
+            --from-literal=API_KEY="$API_KEY"
+
+      - name: Déployer la stack (ordre du TP)
+        run: |
+          kubectl apply -f k8s/02-configmaps.yaml -f k8s/03-minio.yaml
+          kubectl rollout status deployment/minio --timeout=180s
+          kubectl apply -f k8s/04-train-job-v1.yaml
+          kubectl wait --for=condition=complete job/bc-train-v1 --timeout=600s
+          kubectl apply -f k8s/05-redis.yaml -f k8s/06-api.yaml
+          kubectl apply -f k8s/07-front.yaml
+          kubectl rollout status deployment/bc-api --timeout=300s
+          kubectl rollout status deployment/bc-front --timeout=300s
+
+      - name: Test de fumée
+        run: |
+          kubectl port-forward svc/bc-api 8000:8000 &
+          sleep 5
+          curl -f http://localhost:8000/api/info
+
+      - name: Diagnostic en cas d'échec
+        if: failure()
+        run: |
+          kubectl get pods
+          kubectl describe pods | tail -n 80
+          kubectl logs job/bc-train-v1 || true
