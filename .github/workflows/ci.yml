@@ -9,6 +9,8 @@ jobs:
 
       - name: Démarrer Minikube
         uses: medyagh/setup-minikube@latest
+        with:
+          container-runtime: docker
 
       - name: Construire les images dans Minikube
         run: |
