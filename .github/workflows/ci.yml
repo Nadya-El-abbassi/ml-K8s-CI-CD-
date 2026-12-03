@@ -4,6 +4,9 @@ on: [push, pull_request]
 jobs:
   test-stack:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tp-ml-k8s
     steps:
       - uses: actions/checkout@v7
 
