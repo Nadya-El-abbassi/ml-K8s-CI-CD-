@@ -1,6 +1,6 @@
 
 apiVersion: apps/v1
-kind: Deployment
+kind: Deploymentt
 metadata:
   name: bc-api
   labels:
