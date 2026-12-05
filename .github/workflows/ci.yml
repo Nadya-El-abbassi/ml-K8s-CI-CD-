@@ -40,7 +40,7 @@ jobs:
           kubectl rollout status deployment/minio --timeout=180s
           kubectl apply -f k8s/04-train-job-v1.yaml
           kubectl wait --for=condition=complete job/bc-train-v1 --timeout=600s
-          kubectl apply -f k8s/05-redis.yaml -f k8s/06-api.yaml
+          kubectl apply -f k8s/05-redis.yaml -f k8s/06-api.yaml -f k8s/07-api-service.yaml
           kubectl apply -f k8s/07-front.yaml
           kubectl rollout status deployment/bc-api --timeout=300s
           kubectl rollout status deployment/bc-front --timeout=300s
@@ -48,8 +48,11 @@ jobs:
       - name: Test de fumée
         run: |
           kubectl port-forward svc/bc-api 8000:8000 &
-          sleep 5
-          curl -f http://localhost:8000/api/info
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:8000/api/info && exit 0
+            sleep 2
+          done
+          echo "API injoignable"; exit 1
 
       - name: Diagnostic en cas d'échec
         if: failure()

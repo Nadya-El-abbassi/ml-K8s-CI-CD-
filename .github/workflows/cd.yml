@@ -10,22 +10,35 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: self-hosted
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - name: Construire et charger l'image de l'API
+      - name: Construire et charger l'image
+        shell: powershell
         run: |
-          docker build -t bc-api:${{ github.sha }} --build-arg APP_VERSION=${{ github.sha }} app/api
+          Get-ChildItem
+          docker build -t bc-api:${{ github.sha }} --build-arg APP_VERSION=${{ github.sha }} tp-ml-k8s/app/api
+          if ($LASTEXITCODE -ne 0) { throw "docker build a échoué" }
           minikube image load bc-api:${{ github.sha }}
+          if ($LASTEXITCODE -ne 0) { throw "minikube image load a échoué" }
+          $img = minikube image ls | Select-String "${{ github.sha }}"
+          if (-not $img) { throw "Image absente de Minikube" }
+          kubectl config current-context
 
       - name: Rolling update
         id: update
+        shell: powershell
         run: |
           kubectl set image deployment/bc-api api=bc-api:${{ github.sha }}
           kubectl rollout status deployment/bc-api --timeout=180s
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Test de fumée via l'Ingress
-        run: curl.exe -f http://bc.local/api/info
+      - name: Test via Ingress
+        shell: powershell
+        run: |
+          curl.exe -f http://bc.local/api/info
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Rollback si échec
         if: failure() && steps.update.outcome != 'skipped'
+        shell: powershell
         run: kubectl rollout undo deployment/bc-api
